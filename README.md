@@ -1,6 +1,6 @@
 # DermaDentix — Advanced Skin & Dental Clinic Website
 
-A responsive, single-view website built for **DermaDentix** (Baner-Pashan Link Road, Pune), led by **Dr. Mugdha Deshpande** and **Dr. Akash Vanve**.
+A responsive, single-view website built for **DermaDentix** (Baner-Pashan Link Road, Pune), led by **Dr. Mugdha Deshpande-Vanave** and **Dr. Akash Vanve**.
 
 ## Files
 - `index.html` — Single-view clinic website (`Home`, `Doctors`, `Services`, `Clinic`, `Reviews`, `FAQ`, `Contact`)
