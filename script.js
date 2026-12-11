@@ -236,14 +236,95 @@ document.addEventListener('DOMContentLoaded', () => {
     dateInput.min = `${yyyy}-${mm}-${dd}`;
   }
 
-  // 10. Appointment Form Submission -> WhatsApp Pre-filled Booking
+  // 10. Supabase Helpers + Appointment Form Submission -> Supabase & WhatsApp
+  const sbConfig = window.DERMADENTIX_SUPABASE || {};
+  const SUPABASE_URL = (sbConfig.url || '').trim().replace(/\/+$/, '');
+  const SUPABASE_KEY = (sbConfig.anonKey || '').trim();
+  const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
+
+  const supabaseHeaders = (prefer = 'return=minimal') => ({
+    apikey: SUPABASE_KEY,
+    Authorization: `Bearer ${SUPABASE_KEY}`,
+    'Content-Type': 'application/json',
+    Prefer: prefer,
+  });
+
+  const saveAppointmentToSupabase = async (payload) => {
+    if (!isSupabaseConfigured) return { saved: false, reason: 'unconfigured' };
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/appointments`, {
+        method: 'POST',
+        headers: supabaseHeaders('return=minimal'),
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        console.warn('Supabase appointment save failed:', res.status, errText);
+        return { saved: false, reason: errText };
+      }
+      return { saved: true };
+    } catch (err) {
+      console.warn('Supabase appointment network error:', err);
+      return { saved: false, reason: err.message };
+    }
+  };
+
+  const fetchReviewsFromSupabase = async () => {
+    if (!isSupabaseConfigured) return [];
+    try {
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/reviews?is_approved=eq.true&order=created_at.desc&select=reviewer_name,treatment,rating,comment,created_at`,
+        {
+          headers: {
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${SUPABASE_KEY}`,
+          },
+        }
+      );
+      if (!res.ok) return [];
+      const rows = await res.json();
+      return Array.isArray(rows)
+        ? rows.map((row) => ({
+            name: row.reviewer_name,
+            treatment: row.treatment || 'Patient Review',
+            rating: row.rating,
+            comment: row.comment,
+            createdAt: row.created_at,
+          }))
+        : [];
+    } catch (err) {
+      console.warn('Supabase reviews fetch error:', err);
+      return [];
+    }
+  };
+
+  const saveReviewToSupabase = async (payload) => {
+    if (!isSupabaseConfigured) return { saved: false, reason: 'unconfigured' };
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/reviews`, {
+        method: 'POST',
+        headers: supabaseHeaders('return=minimal'),
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        console.warn('Supabase review save failed:', res.status, errText);
+        return { saved: false, reason: errText };
+      }
+      return { saved: true };
+    } catch (err) {
+      console.warn('Supabase review network error:', err);
+      return { saved: false, reason: err.message };
+    }
+  };
+
   const bookingForm = document.getElementById('bookingForm');
   const confirmationBox = document.getElementById('bookingConfirmation');
   const confirmSummary = document.getElementById('confirmSummary');
   const whatsappSendLink = document.getElementById('whatsappSendLink');
 
   if (bookingForm) {
-    bookingForm.addEventListener('submit', (e) => {
+    bookingForm.addEventListener('submit', async (e) => {
       e.preventDefault();
 
       const name = document.getElementById('patientName').value.trim();
@@ -257,6 +338,28 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!name || !phone) {
         alert('Please enter your name and phone number.');
         return;
+      }
+
+      const submitBtn = bookingForm.querySelector('button[type="submit"]');
+      const originalBtnText = submitBtn ? submitBtn.textContent : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Saving Appointment...';
+      }
+
+      const dbResult = await saveAppointmentToSupabase({
+        patient_name: name,
+        patient_phone: phone,
+        department: dept,
+        consult_mode: mode,
+        preferred_date: date || null,
+        time_slot: timeSlot || null,
+        concern: concern || null,
+      });
+
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalBtnText;
       }
 
       const messageLines = [
@@ -276,9 +379,12 @@ document.addEventListener('DOMContentLoaded', () => {
       )}`;
 
       if (confirmSummary) {
-        confirmSummary.textContent = `Thank you, ${name}. Your ${dept} (${mode}) request${
+        const savedNote = dbResult.saved
+          ? 'Your appointment details have been saved to our clinic database. '
+          : '';
+        confirmSummary.textContent = `Thank you, ${name}. ${savedNote}Your ${dept} (${mode}) request${
           date ? ` for ${date}` : ''
-        } is ready. Click below to send directly to DermaDentix WhatsApp (+91 98908 02620) for instant slot confirmation.`;
+        } is ready. Click below to confirm on DermaDentix WhatsApp (+91 98908 02620).`;
       }
 
       if (whatsappSendLink) {
@@ -374,6 +480,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const reviewsFeed = document.getElementById('liveReviewsFeed');
   const reviewForm = document.getElementById('reviewForm');
+  const reviewStatus = document.getElementById('reviewStatus');
 
   const getStoredReviews = () => {
     try {
@@ -384,11 +491,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  const renderReviews = () => {
+  const renderReviews = async () => {
     if (!reviewsFeed) return;
-    const stored = getStoredReviews().map((r) => ({ ...r, isGoogle: false }));
+    const remoteReviews = await fetchReviewsFromSupabase();
+    const customerReviews = isSupabaseConfigured
+      ? remoteReviews.map((r) => ({ ...r, isGoogle: false }))
+      : getStoredReviews().map((r) => ({ ...r, isGoogle: false }));
+
     const pinned = PINNED_REVIEWS.map((r) => ({ ...r, isGoogle: true }));
-    const allReviews = [...stored, ...pinned];
+    const allReviews = [...customerReviews, ...pinned];
     reviewsFeed.innerHTML = '';
 
     if (allReviews.length === 0) {
@@ -446,26 +557,55 @@ document.addEventListener('DOMContentLoaded', () => {
   renderReviews();
 
   if (reviewForm) {
-    reviewForm.addEventListener('submit', (e) => {
+    reviewForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = document.getElementById('reviewerName').value.trim();
       const treatment = document.getElementById('reviewerTreatment').value;
-      const rating = document.getElementById('reviewerRating').value;
+      const rating = Number(document.getElementById('reviewerRating').value) || 5;
       const comment = document.getElementById('reviewerComment').value.trim();
 
       if (!name || !comment) return;
 
-      const existing = getStoredReviews();
-      existing.unshift({
-        name,
-        treatment,
-        rating: Number(rating) || 5,
-        comment,
-        createdAt: new Date().toISOString(),
-      });
-      localStorage.setItem('dermadentix-reviews', JSON.stringify(existing));
+      const submitBtn = reviewForm.querySelector('button[type="submit"]');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Publishing...';
+      }
+
+      if (isSupabaseConfigured) {
+        const res = await saveReviewToSupabase({
+          reviewer_name: name,
+          treatment,
+          rating,
+          comment,
+          is_approved: true,
+        });
+        if (reviewStatus) {
+          reviewStatus.textContent = res.saved
+            ? 'Thank you! Your review has been published.'
+            : 'Could not save to database right now. Please try again.';
+        }
+      } else {
+        const existing = getStoredReviews();
+        existing.unshift({
+          name,
+          treatment,
+          rating,
+          comment,
+          createdAt: new Date().toISOString(),
+        });
+        localStorage.setItem('dermadentix-reviews', JSON.stringify(existing));
+        if (reviewStatus) {
+          reviewStatus.textContent = 'Thank you! Your review has been published locally.';
+        }
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Publish Review';
+      }
       reviewForm.reset();
-      renderReviews();
+      await renderReviews();
     });
   }
 });
