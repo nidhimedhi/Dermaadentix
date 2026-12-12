@@ -8,6 +8,6 @@
  *    - Publishable / Anon Key (public client key ONLY — NEVER paste your service_role secret key!)
  */
 window.DERMADENTIX_SUPABASE = {
-  url: 'https://vqibafdbfdixuvpbsnvm.supabase.co/rest/v1/',
+  url: 'https://vqibafdbfdixuvpbsnvm.supabase.co',
   anonKey: 'sb_publishable_FyObieOu47JT176gp3Jbyg_ICeDGjfl',
 };

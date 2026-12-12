@@ -238,16 +238,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 10. Supabase Helpers + Appointment Form Submission -> Supabase & WhatsApp
   const sbConfig = window.DERMADENTIX_SUPABASE || {};
-  const SUPABASE_URL = (sbConfig.url || '').trim().replace(/\/+$/, '');
+  const SUPABASE_URL = (sbConfig.url || '')
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/rest\/v1$/i, '');
   const SUPABASE_KEY = (sbConfig.anonKey || '').trim();
   const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
 
-  const supabaseHeaders = (prefer = 'return=minimal') => ({
-    apikey: SUPABASE_KEY,
-    Authorization: `Bearer ${SUPABASE_KEY}`,
-    'Content-Type': 'application/json',
-    Prefer: prefer,
-  });
+  const supabaseHeaders = (prefer) => {
+    const headers = {
+      apikey: SUPABASE_KEY,
+    };
+    // Legacy JWT anon keys require Bearer auth, whereas sb_publishable_* keys are not JWTs
+    if (!SUPABASE_KEY.startsWith('sb_publishable_')) {
+      headers.Authorization = `Bearer ${SUPABASE_KEY}`;
+    }
+    if (prefer) {
+      headers['Content-Type'] = 'application/json';
+      headers.Prefer = prefer;
+    }
+    return headers;
+  };
 
   const saveAppointmentToSupabase = async (payload) => {
     if (!isSupabaseConfigured) return { saved: false, reason: 'unconfigured' };
@@ -275,10 +286,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await fetch(
         `${SUPABASE_URL}/rest/v1/reviews?is_approved=eq.true&order=created_at.desc&select=reviewer_name,treatment,rating,comment,created_at`,
         {
-          headers: {
-            apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
-          },
+          headers: supabaseHeaders(),
         }
       );
       if (!res.ok) return [];
