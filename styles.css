@@ -247,6 +247,20 @@ button, input, select, textarea {
   border-color: #ffffff;
 }
 
+.btn:disabled,
+.btn[disabled] {
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.btn:disabled:hover,
+.btn[disabled]:hover {
+  transform: none;
+  box-shadow: none;
+}
+
 .btn-sm {
   padding: 9px 18px;
   font-size: 0.875rem;
@@ -1757,6 +1771,31 @@ button, input, select, textarea {
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.booking-save-status {
+  margin-top: 10px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.booking-save-status.is-saved {
+  color: #059669;
+  font-weight: 600;
+}
+
+.booking-save-status.is-error {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .booking-save-status.is-saved {
+  color: #34d399;
+}
+
+[data-theme="dark"] .booking-save-status.is-error {
+  color: #f87171;
 }
 
 .booking-confirmation {

@@ -19,7 +19,7 @@
     rel="stylesheet"
   />
 
-  <link rel="stylesheet" href="styles.css?v=20261212" />
+  <link rel="stylesheet" href="styles.css?v=20261213" />
 
   <!-- Structured Data for Local Medical Clinic SEO -->
   <script type="application/ld+json">
@@ -1596,13 +1596,25 @@
                 </div>
 
                 <div class="form-actions">
-                  <button type="submit" class="btn btn-whatsapp">
+                  <button type="button" id="saveBookingInfoBtn" class="btn btn-primary">
+                    Save Info
+                  </button>
+                  <button
+                    type="submit"
+                    id="bookWhatsappBtn"
+                    class="btn btn-whatsapp"
+                    disabled
+                    title="Please click Save Info first before booking on WhatsApp"
+                  >
                     Book via WhatsApp
                   </button>
                   <a href="tel:+919890802620" class="btn btn-secondary">
                     Or Call +91 98908 02620
                   </a>
                 </div>
+                <p id="bookingSaveStatus" class="booking-save-status" role="status" aria-live="polite">
+                  Step 1: Click <strong>Save Info</strong> first to save your details, then click <strong>Book via WhatsApp</strong>.
+                </p>
               </form>
 
               <div class="booking-confirmation" id="bookingConfirmation" role="status" aria-live="polite">
@@ -1750,7 +1762,7 @@
     <a href="#contact" data-view="contact" class="btn btn-primary btn-sm">Book Visit</a>
   </div>
 
-  <script src="supabase-config.js?v=20261212b"></script>
-  <script src="script.js?v=20261212b"></script>
+  <script src="supabase-config.js?v=20261213"></script>
+  <script src="script.js?v=20261213"></script>
 </body>
 </html>

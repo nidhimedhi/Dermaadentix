@@ -327,14 +327,17 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const bookingForm = document.getElementById('bookingForm');
+  const saveBookingInfoBtn = document.getElementById('saveBookingInfoBtn');
+  const bookWhatsappBtn = document.getElementById('bookWhatsappBtn');
+  const bookingSaveStatus = document.getElementById('bookingSaveStatus');
   const confirmationBox = document.getElementById('bookingConfirmation');
   const confirmSummary = document.getElementById('confirmSummary');
   const whatsappSendLink = document.getElementById('whatsappSendLink');
 
   if (bookingForm) {
-    bookingForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
+    let savedBookingPayloadKey = null;
 
+    const getBookingFormData = () => {
       const name = document.getElementById('patientName').value.trim();
       const phone = document.getElementById('patientPhone').value.trim();
       const dept = document.getElementById('department').value;
@@ -343,31 +346,130 @@ document.addEventListener('DOMContentLoaded', () => {
       const timeSlot = document.getElementById('timeSlot').value;
       const concern = document.getElementById('concern').value.trim();
 
-      if (!name || !phone) {
-        alert('Please enter your name and phone number.');
-        return;
+      return {
+        name,
+        phone,
+        dept,
+        mode,
+        date,
+        timeSlot,
+        concern,
+        payload: {
+          patient_name: name,
+          patient_phone: phone,
+          department: dept,
+          consult_mode: mode,
+          preferred_date: date || null,
+          time_slot: timeSlot || null,
+          concern: concern || null,
+        },
+      };
+    };
+
+    const setBookingSaveState = (savedKey, statusText = '', statusType = '') => {
+      savedBookingPayloadKey = savedKey;
+      const isSaved = Boolean(savedKey);
+
+      if (bookWhatsappBtn) {
+        bookWhatsappBtn.disabled = !isSaved;
+        if (isSaved) {
+          bookWhatsappBtn.removeAttribute('title');
+        } else {
+          bookWhatsappBtn.title = 'Please click Save Info first before booking on WhatsApp';
+        }
       }
 
-      const submitBtn = bookingForm.querySelector('button[type="submit"]');
-      const originalBtnText = submitBtn ? submitBtn.textContent : '';
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Saving Appointment...';
+      if (saveBookingInfoBtn) {
+        saveBookingInfoBtn.disabled = isSaved;
+        saveBookingInfoBtn.textContent = isSaved ? '✓ Info Saved' : 'Save Info';
       }
 
-      const dbResult = await saveAppointmentToSupabase({
-        patient_name: name,
-        patient_phone: phone,
-        department: dept,
-        consult_mode: mode,
-        preferred_date: date || null,
-        time_slot: timeSlot || null,
-        concern: concern || null,
+      if (bookingSaveStatus) {
+        bookingSaveStatus.classList.remove('is-saved', 'is-error');
+        if (statusType) bookingSaveStatus.classList.add(statusType);
+        if (statusText) {
+          bookingSaveStatus.textContent = statusText;
+        } else {
+          bookingSaveStatus.innerHTML =
+            'Step 1: Click <strong>Save Info</strong> first to save your details, then click <strong>Book via WhatsApp</strong>.';
+        }
+      }
+    };
+
+    const handleFormEdit = () => {
+      const { payload } = getBookingFormData();
+      if (savedBookingPayloadKey && savedBookingPayloadKey !== JSON.stringify(payload)) {
+        setBookingSaveState(null);
+      } else if (!savedBookingPayloadKey && bookingSaveStatus?.classList.contains('is-error')) {
+        setBookingSaveState(null);
+      }
+    };
+
+    bookingForm.addEventListener('input', handleFormEdit);
+    bookingForm.addEventListener('change', handleFormEdit);
+
+    if (saveBookingInfoBtn) {
+      saveBookingInfoBtn.addEventListener('click', async () => {
+        if (!bookingForm.reportValidity()) {
+          return;
+        }
+
+        const { name, phone, payload } = getBookingFormData();
+        if (!name || phone.length < 6) {
+          setBookingSaveState(
+            null,
+            'Please enter your full name and a valid mobile number (at least 6 digits).',
+            'is-error'
+          );
+          if (!name) {
+            document.getElementById('patientName')?.focus();
+          } else {
+            document.getElementById('patientPhone')?.focus();
+          }
+          return;
+        }
+
+        const payloadKey = JSON.stringify(payload);
+        if (savedBookingPayloadKey === payloadKey) {
+          return;
+        }
+
+        saveBookingInfoBtn.disabled = true;
+        saveBookingInfoBtn.textContent = 'Saving Info...';
+        if (bookingSaveStatus) {
+          bookingSaveStatus.classList.remove('is-saved', 'is-error');
+          bookingSaveStatus.textContent = 'Saving your appointment details to our clinic database...';
+        }
+
+        const dbResult = await saveAppointmentToSupabase(payload);
+        if (dbResult.saved) {
+          setBookingSaveState(
+            payloadKey,
+            '✓ Info saved! Now click "Book via WhatsApp" to confirm your slot.',
+            'is-saved'
+          );
+        } else {
+          setBookingSaveState(
+            null,
+            'Could not save info to the database. Please check your details and connection, then try again.',
+            'is-error'
+          );
+        }
       });
+    }
 
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = originalBtnText;
+    bookingForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+
+      const { name, phone, dept, mode, date, timeSlot, concern, payload } = getBookingFormData();
+      if (savedBookingPayloadKey !== JSON.stringify(payload)) {
+        setBookingSaveState(
+          null,
+          'Please click "Save Info" first before booking on WhatsApp.',
+          'is-error'
+        );
+        saveBookingInfoBtn?.focus();
+        return;
       }
 
       const messageLines = [
@@ -387,10 +489,7 @@ document.addEventListener('DOMContentLoaded', () => {
       )}`;
 
       if (confirmSummary) {
-        const savedNote = dbResult.saved
-          ? 'Your appointment details have been saved to our clinic database. '
-          : '';
-        confirmSummary.textContent = `Thank you, ${name}. ${savedNote}Your ${dept} (${mode}) request${
+        confirmSummary.textContent = `Thank you, ${name}. Your appointment details have been saved to our clinic database. Your ${dept} (${mode}) request${
           date ? ` for ${date}` : ''
         } is ready. Click below to confirm on DermaDentix WhatsApp (+91 98908 02620).`;
       }
